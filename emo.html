@@ -130,49 +130,51 @@ let recognition = null;
 let isSpeaking = false;
 
 /* ================================
-   ၁။ အသံထွက်စနစ် (Text-to-Speech)
+   ၁။ အသံထွက်စနစ် (Google Translate TTS)
    ================================ */
 function speak(text, onDone) {
-  // အသံစနစ် မရှိရင်တောင် စာသားပဲ ပြပြီး ဆက်လုပ်မယ်
-  if (!window.speechSynthesis) {
-    statusText.textContent = "EMO: " + text + " (အသံမရနိုင်ပါ)";
-    mouth.style.animation = "talk 0.3s infinite";
-    setTimeout(function() {
-      mouth.style.animation = "";
-      if (onDone) onDone();
-    }, 1500);
-    return;
-  }
-
-  window.speechSynthesis.cancel();
-
-  const msg = new SpeechSynthesisUtterance(text);
-  msg.lang = "my-MM";
-  msg.rate = 0.9;
-
-  const voices = window.speechSynthesis.getVoices();
-  const myVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("my"));
-  if (myVoice) msg.voice = myVoice;
-
+  // စကားပြောနေစဉ် ပါးစပ်လှုပ်မယ်
+  mouth.style.animation = "talk 0.3s infinite";
   isSpeaking = true;
 
-  msg.onstart = function() {
-    mouth.style.animation = "talk 0.3s infinite";
-  };
+  // Google Translate TTS link (မြန်မာအသံ)
+  const url =
+    "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=my&q=" +
+    encodeURIComponent(text);
 
-  msg.onend = function() {
+  const audio = new Audio(url);
+
+  audio.onended = function() {
     mouth.style.animation = "";
     isSpeaking = false;
     if (onDone) onDone();
   };
 
-  msg.onerror = function() {
+  audio.onerror = function() {
+    // အင်တာနက်မရှိရင် သို့မဟုတ် Google က ပိတ်ထားရင် ဖုန်း TTS ကို ပြန်သုံးမယ်
     mouth.style.animation = "";
     isSpeaking = false;
-    if (onDone) onDone();
+
+    if (window.speechSynthesis) {
+      const msg = new SpeechSynthesisUtterance(text);
+      msg.lang = "my-MM";
+      msg.rate = 0.9;
+      msg.onend = function() {
+        if (onDone) onDone();
+      };
+      window.speechSynthesis.speak(msg);
+    } else {
+      statusText.textContent = "EMO: " + text + " (အသံမရနိုင်ပါ)";
+      if (onDone) onDone();
+    }
   };
 
-  window.speechSynthesis.speak(msg);
+  audio.play().catch(function() {
+    // Autoplay ပိတ်ထားရင် error ဖြစ်နိုင်တယ်
+    mouth.style.animation = "";
+    isSpeaking = false;
+    statusText.textContent = "EMO: " + text;
+  });
 }
 
 /* ================================
@@ -182,7 +184,7 @@ function getReply(text) {
   const t = text.toLowerCase();
 
   if (t.includes("နာမည်") || t.includes("name")) {
-    return "ငါ့နာမည် EMO MINI ပါ";
+    return "ငါ့နာမည် အီးအမ်အို မီနီ ပါ";
   }
 
   if (t.includes("အချိန်") || t.includes("time") || t.includes("ဘယ်နှစ်")) {
@@ -202,7 +204,7 @@ function getReply(text) {
   }
 
   if (t.includes("ဘယ်သူ") || t.includes("who")) {
-    return "ငါက EMO MINI ရိုဘော့လေး ပါ";
+    return "ငါက အီးအမ်အို မီနီ ရိုဘော့လေး ပါ";
   }
 
   if (t.includes("ကျေးဇူး") || t.includes("thank")) {
@@ -279,17 +281,6 @@ setInterval(() => {
   left.style.transform = `translateX(${x}px)`;
   right.style.transform = `translateX(${x}px)`;
 }, 2000);
-
-/* ================================
-   ၆။ Voice စစ်ဆေးခြင်း (Console)
-   ================================ */
-if (window.speechSynthesis) {
-  window.speechSynthesis.onvoiceschanged = function() {
-    const voices = window.speechSynthesis.getVoices();
-    const myVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("my"));
-    console.log("မြန်မာ voice ရှိလား:", myVoice ? myVoice.name : "မရှိပါ");
-  };
-}
 </script>
 
 </body>
