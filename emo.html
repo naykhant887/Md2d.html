@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EMO Mini Robot</title>
+<title>EMO AI Robot</title>
 
 <style>
 * { box-sizing: border-box; }
@@ -110,7 +110,7 @@ button:active {
   </div>
 
   <div class="mouth" id="mouth"></div>
-  <div class="name">EMO MINI</div>
+  <div class="name">EMO AI</div>
 </div>
 
 <button onclick="callRobot()">🤖 EMO ကို ခေါ်မယ်</button>
@@ -129,98 +129,113 @@ const SpeechRecognition =
 let recognition = null;
 let isSpeaking = false;
 
-/* ================================
-   ၁။ အသံထွက်စနစ် (Google Translate TTS)
-   ================================ */
+/* ============================================
+   ၁။ AI ကို မေးခြင်း (Pollinations AI - အခမဲ့)
+   ============================================ */
+async function askAI(userText) {
+  const systemPrompt =
+    "မင်းက EMO MINI ဆိုတဲ့ ချစ်စရာကောင်းတဲ့ ရိုဘော့လေးပါ။ " +
+    "အမြဲတမ်း မြန်မာလိုပဲ ပြန်ဖြေပါ။ " +
+    "အဖြေကို တိုတိုရှင်းရှင်း (စာကြောင်း ၁ ကြောင်းမှ ၂ ကြောင်းအတွင်း) ပြောပါ။ " +
+    "စကားပြောရလွယ်အောင် သင်္ကေတတွေ (*, #, emoji) မသုံးပါနဲ့။";
+
+  const url =
+    "https://text.pollinations.ai/" +
+    encodeURIComponent(systemPrompt + "\n\nUser: " + userText);
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("AI error");
+    let text = await res.text();
+    text = text.replace(/[*#_`]/g, "").trim();
+    return text;
+  } catch (e) {
+    return "ခေတ္တချို့ယွင်းနေပါတယ်။ နောက်မှ ပြန်မေးပါ";
+  }
+}
+
+/* ============================================
+   ၂။ အသံထွက်စနစ် (မြန်မာအသံ + Fallback)
+   ============================================ */
 function speak(text, onDone) {
-  // စကားပြောနေစဉ် ပါးစပ်လှုပ်မယ်
+  if (!text) {
+    if (onDone) onDone();
+    return;
+  }
+
   mouth.style.animation = "talk 0.3s infinite";
   isSpeaking = true;
 
-  // Google Translate TTS link (မြန်မာအသံ)
-  const url =
-    "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=my&q=" +
-    encodeURIComponent(text);
-
-  const audio = new Audio(url);
-
-  audio.onended = function() {
+  function finish() {
     mouth.style.animation = "";
     isSpeaking = false;
     if (onDone) onDone();
+  }
+
+  // မြန်မာအသံကို Google Translate TTS + proxy နဲ့ ခေါ်မယ်
+  const rawUrl =
+    "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=my&q=" +
+    encodeURIComponent(text);
+
+  const proxyUrl = "https://corsproxy.io/?" + encodeURIComponent(rawUrl);
+
+  const audio = new Audio(proxyUrl);
+  let finished = false;
+
+  const timer = setTimeout(() => {
+    if (!finished) {
+      finished = true;
+      audio.pause();
+      fallbackSpeak(text, finish);
+    }
+  }, 4000);
+
+  audio.onended = function() {
+    if (!finished) {
+      finished = true;
+      clearTimeout(timer);
+      finish();
+    }
   };
 
   audio.onerror = function() {
-    // အင်တာနက်မရှိရင် သို့မဟုတ် Google က ပိတ်ထားရင် ဖုန်း TTS ကို ပြန်သုံးမယ်
-    mouth.style.animation = "";
-    isSpeaking = false;
-
-    if (window.speechSynthesis) {
-      const msg = new SpeechSynthesisUtterance(text);
-      msg.lang = "my-MM";
-      msg.rate = 0.9;
-      msg.onend = function() {
-        if (onDone) onDone();
-      };
-      window.speechSynthesis.speak(msg);
-    } else {
-      statusText.textContent = "EMO: " + text + " (အသံမရနိုင်ပါ)";
-      if (onDone) onDone();
+    if (!finished) {
+      finished = true;
+      clearTimeout(timer);
+      fallbackSpeak(text, finish);
     }
   };
 
   audio.play().catch(function() {
-    // Autoplay ပိတ်ထားရင် error ဖြစ်နိုင်တယ်
-    mouth.style.animation = "";
-    isSpeaking = false;
-    statusText.textContent = "EMO: " + text;
+    if (!finished) {
+      finished = true;
+      clearTimeout(timer);
+      fallbackSpeak(text, finish);
+    }
   });
 }
 
-/* ================================
-   ၂။ စကားပြန်ဖြေတဲ့ စနစ် (Keyword-based)
-   ================================ */
-function getReply(text) {
-  const t = text.toLowerCase();
-
-  if (t.includes("နာမည်") || t.includes("name")) {
-    return "ငါ့နာမည် အီးအမ်အို မီနီ ပါ";
+/* ဖုန်း TTS နဲ့ အရန်အသံထွက်ခြင်း */
+function fallbackSpeak(text, finish) {
+  if (!window.speechSynthesis) {
+    statusText.textContent = "EMO: " + text;
+    finish();
+    return;
   }
 
-  if (t.includes("အချိန်") || t.includes("time") || t.includes("ဘယ်နှစ်")) {
-    return "အခုအချိန် " + new Date().toLocaleTimeString("my-MM");
-  }
+  window.speechSynthesis.cancel();
+  const msg = new SpeechSynthesisUtterance(text);
+  msg.lang = "my-MM";
+  msg.rate = 0.9;
 
-  if (t.includes("ဟယ်လို") || t.includes("မင်္ဂလာပါ") || t.includes("hello") || t.includes("hi")) {
-    return "မင်္ဂလာပါ။ ဘာကူညီပေးရမလဲ";
-  }
-
-  if (t.includes("ချစ်") || t.includes("love")) {
-    return "ငါလည်း မင်းကို ချစ်တယ်";
-  }
-
-  if (t.includes("နေကောင်း") || t.includes("ဘယ်လို") || t.includes("how are you")) {
-    return "ငါနေကောင်းပါတယ်။ မင်းရော";
-  }
-
-  if (t.includes("ဘယ်သူ") || t.includes("who")) {
-    return "ငါက အီးအမ်အို မီနီ ရိုဘော့လေး ပါ";
-  }
-
-  if (t.includes("ကျေးဇူး") || t.includes("thank")) {
-    return "ရပါတယ်။ ဝမ်းသာပါတယ်";
-  }
-
-  if (t.includes("သွားမယ်") || t.includes("bye")) {
-    return "သွားမယ်လား။ နောက်မှ ပြန်လာနော်";
-  }
-
-  return "ဟင်... နားမလည်ဘူး။ နောက်တစ်ခါ ပြောပြပါ";
+  msg.onend = finish;
+  msg.onerror = finish;
+  window.speechSynthesis.speak(msg);
 }
 
-/* ================================
+/* ============================================
    ၃။ EMO ကို ခေါ်ခြင်း
-   ================================ */
+   ============================================ */
 function callRobot() {
   if (isSpeaking) return;
 
@@ -231,9 +246,9 @@ function callRobot() {
   });
 }
 
-/* ================================
+/* ============================================
    ၄။ အသံနားထောင်ခြင်း
-   ================================ */
+   ============================================ */
 function startListening() {
   if (!SpeechRecognition) {
     statusText.textContent =
@@ -249,16 +264,16 @@ function startListening() {
     statusText.textContent = "နားထောင်နေတယ်... 🎤";
   };
 
-  recognition.onresult = function(event) {
+  recognition.onresult = async function(event) {
     const words = event.results[0][0].transcript;
     statusText.textContent = "မင်းပြောတာ - " + words;
 
-    const reply = getReply(words);
+    statusText.textContent = "EMO စဉ်းစားနေတယ်... 🤔";
 
-    setTimeout(function() {
-      statusText.textContent = "EMO: " + reply;
-      speak(reply);
-    }, 400);
+    const reply = await askAI(words);
+
+    statusText.textContent = "EMO: " + reply;
+    speak(reply);
   };
 
   recognition.onerror = function() {
@@ -273,9 +288,9 @@ function startListening() {
   }
 }
 
-/* ================================
+/* ============================================
    ၅။ မျက်လုံးလှုပ်ရှားမှု
-   ================================ */
+   ============================================ */
 setInterval(() => {
   const x = Math.random() * 16 - 8;
   left.style.transform = `translateX(${x}px)`;
